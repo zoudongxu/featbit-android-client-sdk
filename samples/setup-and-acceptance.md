@@ -1,102 +1,71 @@
-# Demonstration environment and behavioral acceptance
+# 咖啡馆演示环境与验收清单
 
-This language-independent specification defines the demonstration environment and expected
-observable behavior for every implementation. Existing Kotlin evidence is recorded in
-[kotlin/VERIFICATION.md](./kotlin/VERIFICATION.md); Java evidence is recorded in
-[java/VERIFICATION.md](./java/VERIFICATION.md).
-Build/run commands, device networking, and engineering checks live in the
-[implementation guide](./implementation-guide.md).
+Kotlin 和 Java 使用相同的环境、开关和业务规则。下表列出预期结果，实际记录见 [Kotlin 验证报告](./kotlin/VERIFICATION.md)和 [Java 验证报告](./java/VERIFICATION.md)。构建命令和网络设置见[运行指南](./implementation-guide.md)。
 
-## Live environment preparation
+## 准备真实连接
 
-Use a dedicated demonstration environment and its **client-side SDK key**. Configure exactly
-the same environment, values, and rules when comparing the two apps. Get endpoint base URLs
-from the deployment's connection configuration; do not append SDK-internal protocol paths.
+使用专门的演示环境和对应的客户端密钥。在后台建立并启用下列开关。服务地址只填部署的根地址和路径前缀，不追加 SDK 内部路径。变体标识由 FeatBit 分配。
 
-| Flag | Type | Variations / values | Serving rule |
+| 开关键 | 类型 | 取值 | 规则 |
 | --- | --- | --- | --- |
-| `sample-new-checkout` | Boolean | `false`, `true` | Default false; `plan` equals `pro` serves true |
-| `sample-promo-message` | String | `A little treat, on us.` and `Fresh coffee, made for you.` | Default first value |
-| `sample-discount-percent` | Number | `10`, `0` | Default 10 |
-| `sample-menu-config` | JSON | Canonical menu from README | Default canonical menu |
+| `sample-new-checkout` | 布尔 | `false`、`true` | 默认 `false`，当 `plan` 等于 `pro` 时返回 `true` |
+| `sample-promo-message` | 文本 | `A little treat, on us.` 和 `Fresh coffee, made for you.` | 默认第一项 |
+| `sample-discount-percent` | 数字 | `10`、`0` | 默认 10 |
+| `sample-menu-config` | JSON | [完整基础菜单](./README.md#5-flag-and-business-contract) | 默认基础菜单 |
 
-Enable the flags for the demonstration environment. Variant identifiers are assigned by FeatBit;
-do not invent them in the app or supply local records as remote evidence. Prepare the canonical
-menu using the full JSON in [the shared design](./README.md#5-flag-and-business-contract).
+先用 Alex（免费用户）查看经典布局，切换到 Sam（专业用户）后应看到紧凑布局，两者都是 4.50 美元。将折扣改成零，总价变为 5.00 美元。用户属性通过示例预设切换，定向规则由服务端执行。
 
-The expected initial Live result is Alex/free using classic checkout at USD 4.50. After switching
-to Sam/pro, compact checkout still costs USD 4.50. Changing the Number flag to zero yields USD 5.00.
-Changing either user's attributes happens through the fixed preset Identify call, not server-rule
-simulation inside the sample.
+若要验证订单金额，在后台配置事件键为 `sample-order-completed` 的数值型自定义事件指标。应用提交显示的美元金额。`track` 与 `flush` 结果只能说明对应的客户端操作状态。入库和报表需要在服务端核实，示例不自动创建实验或计算转化率。
 
-Configure a numeric custom-event metric with event name `sample-order-completed` if inspecting
-order-value analytics in the control plane. The app sends the displayed USD amount as the numeric
-value. SDK Track/Flush operation results remain the sample's immediate evidence; a metric/report
-view and persisted backend data require separate service-side verification. The sample does not
-create experiments or claim statistical assignment/conversion analysis.
+<a id="common-scenario-matrix"></a>
+## 共同验收场景
 
-## Common scenario matrix
+每个实现分别记录应用标识、SDK 版本、设备和系统、场景编号、操作结果及截图。重点比较用户看到的内容和 SDK 返回值。时间戳与合并后的通知次数可以不同，相同事件也可能去重。
 
-Execute each scenario for every implementation with the same setup. Capture visible evidence and operation
-results where relevant. Compare meaning and data, not exact timestamps or number of coalesced
-status notifications. SDK events may deduplicate; do not require one server event per UI tap.
-
-| ID | Operation / setup | Expected visible result | Behavioral evidence |
-| --- | --- | --- | --- |
-| S01 | Fresh process, no credentials | Local, Alex/free, compact checkout, Regular, USD 4.50 | TestData local ready; no production network/events/cache |
-| S02 | Toggle checkout false then true | Classic/compact switch; selection and amount retained | TestData updates commit and notify |
-| S03 | Edit promo and discount to 0, then 100 | Correct text; USD 5.00 then USD 0.00 | Successful typed reads; no size-price differences |
-| S04 | Discount 99.9 | USD 0.01 with HALF_UP; discount amount USD 4.99 | Same decimal rounding and displayed amounts in every implementation |
-| S05 | Save finite discount 101 or valid JSON with invalid menu schema | Business warning and fallback | SDK validity and business-schema validity are separate |
-| S06 | Enter malformed JSON or nonfinite number | Inline error, Save blocked | No invalid update is submitted |
-| S07 | Remove a local flag, then restore it | Catalog row remains; fallback then initial value | Remove/update results and snapshot changes observed |
-| S08 | Restore all after edits/removals | Four initial values restored; unrelated UI/user/config retained | One TestData replace; inspect COMMITTED versus saved-only |
-| S09 | Go offline in Local and edit | Saved for resume; preview not falsely updated | SAVED_FOR_NEXT_START; resumed snapshot applies latest values |
-| S10 | Local to Live to Local in same process | Local edits/removals restored | Restored local data; no production cache use in Local |
-| S11 | Submit invalid Live form while Local runs | Field error; Local still usable | Running connection is unaffected |
-| S12 | Apply valid but unreachable Live endpoints | Waiting/timeout; fallback/current-context data available | Create differs from remote readiness; no recreate loop |
-| S13 | Connect prepared environment; switch Alex to Sam | Classic to compact, both USD 4.50 | Remote rule evaluated; session remains connected through user change |
-| S14 | Switch user with unavailable service | Old user retained until adoption receipt; then target user with readiness timeout | Adoption failure retains old user; readiness timeout retains new user; no mismatched user/value display |
-| S15 | Change remote flag while viewing Demo | Affected UI updates | SDK subscription drives refresh, not periodic UI polling |
-| S16 | Browse Flags, explicitly evaluate, then change that flag | Timestamped result becomes Out of date; current snapshot refreshes | Browsing uses bulk snapshot; no automatic re-evaluation of detail |
-| S17 | Explicit offline, order, then online | Order simulated; SUPPRESSED; online may still wait | Offline, event, and online outcomes accurately reflected |
-| S18 | Live order then Flush | Amount equals captured displayed total; actual Track/Flush result | ACCEPTED is not delivery; outer Outcome checked before Flush value |
-| S19 | Repeat identical orders; order during an in-flight Flush | UI records actions, SDK deduplication explained | Do not assume every tap sends; Flush covers its accepted boundary |
-| S20 | Live events disabled | Business/sync still usable; events explanation | Track suppression; no event delivery claims |
-| S21 | Invalid key / terminal sync and independent event failures | Separate diagnostics and reconnect path | No conflation of synchronization and event status |
-| S22 | Rotate, navigate, dismiss pending form | Same client/context and operation progress; no duplicated actions | No old screen or user results overwrite current state |
-| S23 | Kill process and relaunch | Local/Alex/default flags; no restored credential draft | SDK Live cache may remain on disk, untouched by Local start |
-| S24 | Run installed variants and change one variant's Local/config state | Other variant unchanged; distinguishable launcher labels | Independent settings, cache, and drafts |
-| S25 | Dark mode, large fonts, narrow/wide windows | Readable, operable native UI and consistent business behavior | Visible controls, accurate values, and unchanged semantics |
-
-Record the implementation identifier, SDK version, device/OS, scenario result, and actual scope.
-Kotlin implements the fallback settings below and has focused emulator form checks; see
-[verification scope](./kotlin/VERIFICATION.md). Controlled failure/recovery checks remain
-pending; Java verification scope is recorded separately. Existing SDK fallback tests do not prove that the
-sample configuration UI works.
-Attach implementation evidence links; this specification alone is not a PASS claim.
-
-## Streaming fallback settings acceptance
-
-Use a controlled service/proxy that can fail Streaming temporarily while keeping Polling
-healthy. Keep the app foreground and connectivity available during the failure-window test;
-a complete network outage cannot demonstrate successful Polling fallback. Use the existing
-SDK timing; do not confuse the sample's five-second readiness wait with the fallback window.
-
-| ID | Scenario | Expected behavior |
+| 编号 | 操作 | 预期结果和核对点 |
 | --- | --- | --- |
-| S26 | Fresh Live Streaming draft | Fallback off; only Streaming URL required; no fallback-active status |
-| S27 | Enable fallback with missing/invalid Polling URL | Field appears with inline validation; Apply preserves existing client; a valid URL enables submission |
-| S28 | Toggle fallback off; switch to Polling and back; rotate | Drafts retained; inactive URLs excluded from validation/submission; direct Polling never receives fallback=true |
-| S29 | Submit Streaming with fallback enabled; sustain transient Streaming failure while Polling is healthy | In foreground, after the SDK's continuous 30-second window, effective mode becomes Polling; Configured stays Streaming; Polling fallback active appears; data can refresh |
-| S30 | Restore Streaming after fallback | SDK probes after cooldown; valid synchronized recovery restores effective Streaming and clears fallback-active indication without user action; failed probes retain Polling |
-| S31 | Disable fallback, use direct Polling, or receive terminal authentication failure | Disabled fallback keeps transient Streaming retries; direct Polling does not probe Streaming; terminal errors remain visible and are not bypassed |
-| S32 | Edit without Apply; leave/reopen form; switch Local/Live; inspect large text/keyboard | Running settings unchanged before Apply; Local ignores Live drafts; form remains usable; Events configuration independent; process restart resets draft defaults |
+| S01 | 无密钥启动新进程 | 本地就绪，Alex、紧凑版、中杯、4.50 美元。无正式网络、事件和缓存 |
+| S02 | 切换结账开关到假再到真 | 经典与紧凑布局切换，杯型和金额不变，测试数据提交后通知页面 |
+| S03 | 改文案，折扣先设 0 再设 100 | 文字正确，金额为 5.00 和 0.00 美元，各杯型相同 |
+| S04 | 折扣设为 99.9 | 按 HALF_UP 得 0.01 美元，优惠 4.99 美元 |
+| S05 | 折扣设为 101，或提供合法但菜单结构错误的 JSON | 显示业务警告并回退，区分 SDK 类型检查和业务校验 |
+| S06 | 输入损坏的 JSON 或非有限数字 | 字段旁报错，无法保存，未提交无效数据 |
+| S07 | 移除本地开关再恢复 | 行仍在，先显示默认值再显示初始值，核对操作和快照 |
+| S08 | 编辑或移除后恢复全部 | 单次替换四个初始值，用户与配置不受影响。确认已提交或仅保存 |
+| S09 | 本地离线后编辑 | 返回 `SAVED_FOR_NEXT_START` 时不提前刷新，恢复时展示最新值 |
+| S10 | 同一进程从本地切换到真实连接再返回 | 本地编辑和删除仍在，不使用真实缓存 |
+| S11 | 本地运行时提交错误的连接表单 | 字段报错，本地客户端仍可用 |
+| S12 | 提交格式正确但无法访问的地址 | 等待后超时，显示当前用户已有值或默认值，避免循环重建 |
+| S13 | 连接已配置环境，Alex 切换到 Sam | 经典变紧凑，金额均为 4.50 美元，复用当前连接会话 |
+| S14 | 服务不可用时切换用户 | 身份切换前保留旧用户，切换失败仍保留旧用户。切换成功但等待就绪超时，保留新用户 |
+| S15 | 在演示页修改远端开关 | 订阅更新相关界面，不依赖页面轮询 |
+| S16 | 浏览列表、主动读取，再改同一个开关 | 快照更新，上次读取显示过期，浏览不重复评估 |
+| S17 | 主动离线、下单、再上线 | 订单可模拟，上报为 `SUPPRESSED`，恢复在线可能仍需等待 |
+| S18 | 在线下单并主动发送 | 金额与点击时一致，先查外层结果再看发送状态，入队不代表已投递 |
+| S19 | 重复相同订单，在发送中继续下单 | 页面记录操作，正确显示去重，发送只覆盖调用时已接收的部分 |
+| S20 | 关闭在线事件 | 业务与同步仍可用，明确提示事件受抑制 |
+| S21 | 使用无效密钥，分别模拟同步终止与事件失败 | 显示独立诊断和重连路径，避免混淆两种错误 |
+| S22 | 旋转、导航、关闭等待中的表单 | 客户端、用户和操作进度保持一致，没有重复请求或旧状态覆盖 |
+| S23 | 结束进程再启动 | 本地模式、Alex 和初始开关，不恢复凭据草稿。真实缓存可能仍在磁盘 |
+| S24 | 两个示例同时安装，修改其中一个 | 另一个不受影响，启动器名称可区分，存储与草稿独立 |
+| S25 | 深色模式、大字号、宽窄窗口 | 文案可读，控件可操作，金额和行为一致 |
 
-### Identity adoption regression (2026-10-06)
+## 推送失败转轮询
 
-Both language test APKs include IdentitySwitchDeviceTest with test-only delayed operations:
-while adoption is pending the selected user stays unchanged; adoption timeout retains that user
-and keeps the sheet open; adoption success updates the user before readiness; subsequent readiness
-timeout retains the new user and dismisses the sheet. Duplicate requests are blocked and readiness
-receives only the remaining 5-second budget. No injection hook is added to the application API.
+使用能暂时阻断推送、同时保持轮询可用的测试环境。保持应用在前台且网络可用。整个设备断网无法验证回退，5 秒的就绪等待与 30 秒的持续故障窗口也要区分。
+
+| 编号 | 操作 | 预期结果 |
+| --- | --- | --- |
+| S26 | 新建推送连接草稿 | 回退默认关闭，同步地址只要求推送地址，不显示回退生效 |
+| S27 | 开启回退，缺少轮询地址或格式错误 | 字段旁提示，现有客户端保留。有有效地址后可以提交 |
+| S28 | 关闭回退，在轮询和推送间切换并旋转 | 草稿保留，不校验或提交停用地址。直接轮询不会提交开启回退 |
+| S29 | 开启回退后保持推送临时故障、轮询正常 | 前台持续 30 秒后配置仍为推送，实际变为轮询，显示回退状态且能更新数据 |
+| S30 | 恢复推送 | 冷却后探测，重新同步成功后自动恢复推送并清除提示，失败则保留轮询 |
+| S31 | 关闭回退、直接用轮询或触发终止性鉴权错误 | 推送临时错误继续重试，直接轮询不探测推送，终止错误不会被回退绕过 |
+| S32 | 编辑但不提交，重开表单、切换模式，检查大字与键盘 | 现有配置不变，本地忽略在线草稿，事件配置独立。进程重启后草稿恢复默认 |
+
+上游记录包含 Kotlin 模拟器表单检查。受控故障与恢复仍需单独验证，Java 以自己的报告为准。SDK 单元测试不能代替示例界面验收。
+
+## 身份切换回归
+
+2026 年 10 月 6 日加入的 `IdentitySwitchDeviceTest` 在两个测试包中提供延迟操作。身份切换期间保留原用户，切换超时保留原用户和面板。切换成功后先更新用户，再等待就绪。就绪超时后保留新用户并收起面板。阻止重复操作，只把 5 秒总预算的剩余时间交给就绪等待。应用的公开接口不包含测试注入入口。

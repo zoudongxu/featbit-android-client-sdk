@@ -1,67 +1,36 @@
-# Device model and local runtime checks
+# Android 独立接入与设备验证
 
-For combined acceptance run `python tools/acceptance.py --serial emulator-5554` from the SDK root.
-It creates separate consumer roots and Wrappers for Java and Kotlin 1.9.24/1.9.25/2.2.10,
-resolves only the freshly staged Maven artifact, runs lint/Debug/R8/JUnit and installs both
-variants. R8 APKs are signed with the local debug test key solely for these checks. Shared
-ReleaseContract assertions check artifact version, immutable state and synchronous reads
-under StrictMode. Kotlin additionally runs AttributeSmoke and the platform fixture.
-See [release commands and toolchains](../docs/release.md). The interactive project below
-uses its default Kotlin 1.9.25/AGP 8.5.2/Gradle 8.7; use the runner for the full matrix.
+这里的 Java 和 Kotlin 工程用于检验从本地 Maven 仓库取得的 SDK AAR。要看完整应用，请打开[咖啡馆示例](../samples/README.md)。详细操作和常见问题见[手动验证指南](../docs/manual-verification.md)。
 
-Phase 6 adds an opt-in public-AAR lifecycle fixture. After staging the current SDK and
-building the Kotlin APK with `-Pphase6Probe=true` and installing it, run `python tools/platform_device_checks.py` from the
-repository root (use `--adb` for its full path). See [Phase 6](../docs/phase-6.md) for
-commands, emulator setting changes and acceptance boundaries. The exported probe receiver
-is test-only and is not part of the SDK AAR. Probe registration is absent by default in
-both Debug and Release; the flag explicitly enables either variant for device validation.
+## 在 Android Studio 运行
 
-完整中文步骤、常见问题与已验证范围：[手动验证指南](../docs/manual-verification.md)。
+1. 在 SDK 仓库根目录执行 `bash gradlew :sdk:publishReleasePublicationToLocalTestRepository`。Windows 使用 `.\gradlew.bat :sdk:publishReleasePublicationToLocalTestRepository`。
+2. 把 `consumer-tests` 作为独立项目打开，Gradle JDK 选择 17，等待同步结束。
+3. 启动 API 21 或以上的模拟器，或连接已开启 USB 调试的设备。
+4. 选择 `java` 或 `kotlin` 模块、`debug` 变体和目标设备并运行。若没有运行配置，创建对应模块的 Android App 配置，启动方式选择默认 Activity。
+5. 页面先运行 `ModelSmoke.verify()`，再异步运行 `RuntimeSmoke.verify()`，显示 `PASS` 或 `FAIL`。重试后会更新检查数量和完成时间。在 Logcat 中按 `FeatBitConsumer` 筛选结果和失败堆栈。两种语言需分别运行。
 
-These Java/Kotlin consumers use the real Maven-staged SDK AAR. They are test fixtures,
-not SDK samples. The default page checks local TestData and Custom clients without SDK
-transport connections; opt-in network/event checks below use the target fixture. Current AAR
-clients install Android lifecycle/network/idle observers, including in local checks.
+默认页面使用本地 TestData 和自定义客户端，不连接 SDK 传输服务。检查模型、开关读取、用户切换、离线与上线、订阅和关闭。Kotlin 另测挂起函数与 Flow，并记录 5,000 条数据的转换和堆内存情况。JVM 测试覆盖模型和未激活时的数据变更。设备运行时检查要求实际启动页面。
 
-1. In the SDK root, run `./gradlew :sdk:publishReleasePublicationToLocalTestRepository`
-   (Windows: `.\gradlew.bat :sdk:publishReleasePublicationToLocalTestRepository`).
-2. Open this `consumer-tests` directory as a separate Android Studio project, select
-   Gradle JDK 17, and let Gradle sync finish.
-3. Start an Android API 21+ emulator, or connect a device with USB debugging enabled.
-4. Choose the `java` or `kotlin` Android App run configuration, use the `debug` build
-   variant, select the device, and click Run. If there is no run configuration, create an
-   Android App configuration for the corresponding module with Launch: Default Activity.
-5. The page executes `ModelSmoke.verify()` followed by asynchronous `RuntimeSmoke.verify()` and displays **PASS** or **FAIL**.
-   Use the retry button to run again; the check count and completion time update on each run.
-   Search Logcat for `FeatBitConsumer` for results and
-   failure stack traces. Run both modules to check both consumer languages.
+默认页面通过只说明上述本地行为通过。网络、事件投递和完整协议符合性需要单独验证。当前 AAR 在本地测试时也安装真实的生命周期、网络和空闲状态观察器。
 
-The checks cover models, TestData/Custom sources, evaluation, Identify, online/offline,
-subscriptions and Close. Kotlin additionally exercises suspend/Flow and logs a 5,000-record
-conversion/heap probe. JVM consumer tests cover models and inactive TestData mutations;
-the Android runtime checks require launching the Activity.
-A PASS does not establish network, event delivery or complete SDK conformance.
+## 多版本与 R8 验证
 
-Debug APKs are signed automatically for device installation. Direct builds of this interactive
-project run R8 for Release but leave its APK unsigned. The Phase 7 runner signs its generated
-Release APKs with a local test key and exercises them on device when `--serial` is supplied;
-see [recorded results](../docs/verification.md). This is not trusted release signing.
-Debug device results must not be reported as release/R8 device results.
-## Phase 3 persistence checks
+从根目录执行 `python3 tools/acceptance.py --serial emulator-5554`。脚本为 Java 及 Kotlin 1.9.24、1.9.25、2.2.10 分别创建独立工程与 Gradle Wrapper，只解析本次构建的 SDK，运行 lint、Debug、R8 和 JUnit，并安装两种构建。共享的 `ReleaseContract` 验证版本、不可变状态和 StrictMode 下的同步读取。Kotlin 还会运行 `AttributeSmoke` 与平台测试。
 
-The Kotlin runtime launcher also verifies cache and anonymous identity through the
-staged AAR and real Android AtomicFile storage. Launch once, wait for `PHASE3_PASS`,
-force-stop the Kotlin test app and launch again: `previousProcessData=true` confirms
-that the prior process's cache and anonymous key were read before replacement.
-The fixture uses an isolated subdirectory under noBackupFilesDir, no service/network,
-and leaves one snapshot for the next run. Clear retains active values and the anonymous
-key; post-clear commits may repopulate the cache. Physical-device backup restoration
-and termination at each atomic-write stage remain later acceptance checks.
+交互工程默认使用 Kotlin 1.9.25、AGP 8.5.2 和 Gradle 8.7。Debug 包自动签名，直接构建的 Release 包开启 R8 但未签名。第七阶段脚本为生成的 Release 包使用本地测试密钥，指定 `--serial` 后在设备上运行。调试版结果不能替代 R8 实机结果，测试签名也不能用于正式发布。详见[工具链与发布命令](../docs/release.md)及[验证记录](../docs/verification.md)。
 
-## Phase 5 event checks
+<a id="phase-3-persistence-checks"></a>
+## 第三阶段 · 持久化与匿名身份
 
-Stage the latest AAR and rebuild both consumers first. Start the target evaluation-server
-Fake fixture as described in [phase-4.md](../docs/phase-4.md), install the debug APKs, then:
+启动 Kotlin 测试应用，等待 `PHASE3_PASS`，强制停止后再启动。出现 `previousProcessData=true` 说明替换前已读到上个进程的缓存和匿名标识。
+
+测试使用 `noBackupFilesDir` 下的独立目录和 Android 的 AtomicFile，无需网络。每次会保留一份快照供下次使用。清理缓存保留当前值和匿名标识，后续写入可能重新填充缓存。真机备份还原和原子写入各阶段的进程终止要另外验证。
+
+<a id="phase-5-event-checks"></a>
+## 第五阶段 · 事件投递
+
+先将最新 AAR 放入本地仓库，重新构建两个接入工程。按[第四阶段说明](../docs/phase-4.md)启动测试用评估服务，安装 Debug 包后执行以下命令。
 
 ```powershell
 adb reverse tcp:5189 tcp:5189
@@ -70,12 +39,10 @@ adb shell am start -S -n co.featbit.consumer.kotlin/.SmokeActivity --ez phase5 t
 adb logcat -d -s FeatBitConsumer:I '*:S'
 ```
 
-Each language must emit `PHASE5_PASS`. These opt-in runs exercise actual AAR factory creation,
-Track before readiness, deduplication, remote evaluation, private-attribute options, Flush,
-offline suppression/retention/resumption and final Close delivery. Java uses callbacks and Kotlin
-uses suspend adapters. The separate JVM live export plus target Domain verifier checks the
-actual filtered wire payload and resulting message content; the Activity does not inspect server
-storage. No production databases/MQ are involved. The current SDK installs real platform
-observers, but this event fixture does not independently establish lifecycle/Doze acceptance;
-use the Phase 6 platform fixture for those checks. Remove the
-test reverse mapping afterward with `adb reverse --remove tcp:5189`.
+两个模块都应输出 `PHASE5_PASS`。测试覆盖通过工厂创建客户端、就绪前上报、去重、远端评估、私有属性、主动发送、离线抑制与恢复、关闭时发送。Java 使用回调，Kotlin 使用挂起适配器。
+
+设备页面不检查服务端存储。需通过独立的 JVM 联调导出和目标服务的领域校验器检查过滤后的请求和消息内容。测试无需连接生产数据库或消息队列。结束后用 `adb reverse --remove tcp:5189` 移除本次端口转发。
+
+## 第六阶段 · 生命周期
+
+用 `-Pphase6Probe=true` 构建并安装 Kotlin 测试包，在根目录运行 `python3 tools/platform_device_checks.py`。可以用 `--adb` 指定工具路径。测试接收器只用于设备验证，默认在 Debug 和 Release 中都不注册，也不包含在 SDK AAR 中。事件测试不能替代生命周期和 Doze 验证。模拟器设置及验证范围见[第六阶段说明](../docs/phase-6.md)。

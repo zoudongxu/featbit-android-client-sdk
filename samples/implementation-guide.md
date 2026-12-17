@@ -1,192 +1,83 @@
-# Android sample implementation guide
+# Android 示例的构建与接入
 
-Status: Kotlin and Java apps share the independent sample build.
+Kotlin 和 Java 示例共用独立的 Gradle 工程、[咖啡馆业务规则](./README.md)和[交互规范](./interaction-design.md)。两者都用原生 Android Views，通过本地 Maven 仓库使用相同的 SDK AAR，只调用公开接口。
 
-This guide explains how the Kotlin and Java Android implementations realize the
-[language-independent product design](./README.md) and [interaction contract](./interaction-design.md).
-It owns language APIs, Android Views, resource sharing, modules, toolchain, build commands,
-and runtime integration mechanics. Those choices do not define a second product design.
-The same screens, business data, copy, states, and behavioral acceptance apply to each implementation.
+<a id="build-and-launch-contract"></a>
+## 构建与运行
 
-## Language and UI implementation choices
+工具链为 JDK 17、Android SDK 34、最低 API 21、Java 11 字节码、AGP 8.5.2、Gradle 8.7 和 Kotlin 1.9.25。可通过 `ANDROID_HOME` 或仅在本机的 `samples/local.properties` 中的 `sdk.dir` 指定 Android SDK。
 
-| Area | Kotlin sample | Java sample |
-| --- | --- | --- |
-| UI | Native Android Views | Native Android Views |
-| SDK | The same core Android SDK artifact | The same core Android SDK artifact |
-| Async operations | Existing suspend adapters where appropriate | `Operation.observe` and explicit outcomes |
-| Observations | Existing Flow adapters or public subscriptions | Public subscriptions and registrations |
-| Product behavior | [Shared design](./README.md) | [Shared design](./README.md) |
+以下命令适用于 Windows PowerShell，均从 SDK 仓库根目录执行。Linux 和 macOS 将 `.\gradlew.bat` 替换成 `bash gradlew`，将 `.\samples\gradlew.bat` 替换成 `bash samples/gradlew`。
 
-Use the current repository toolchain as the starting point. Do not upgrade the SDK
-toolchain solely to build a sample. Consume the published local Maven/AAR artifact;
-do not access SDK internal packages. Formal remote artifact publication is not a prerequisite.
-
-The Kotlin app lives in `samples/kotlin/`, under an independent sample Gradle build.
-The Java app lives in `samples/java/`; both `:kotlin` and `:java` are included in Gradle settings.
-Keep one shared README/design and common flag/user examples; do not maintain separate,
-potentially conflicting product specifications for the two languages.
-
-## Ownership, observations, and shared resources
-
-Own one active client at application scope. Do not create clients per screen, evaluation,
-or Activity rotation. Keep SDK integration thin and readable rather than adding a generic
-framework that hides the public calls developers are here to learn.
-
-UI observation follows the screen lifecycle and releases registrations/collectors when no
-longer needed. Leaving a screen does not close the application client. Render initial state
-without introducing a read/subscribe race; use subscription initial values or the existing
-adapter's initial invalidation behavior as appropriate.
-
-SDK operations must not block the main thread. Removing an observer or cancelling a coroutine
-wait does not cancel the underlying operation. Handle registration failures and outer Outcomes.
-When reconnecting, account for Close results, including incomplete cleanup or undelivered events.
-
-Both apps share XML layouts, strings, themes, drawables, and canonical sample-data assets
-through a resource-only `samples/shared/` source directory. Each app includes those
-directories in its own build; this is not a shared SDK wrapper. Keep client ownership,
-initialization, subscription cleanup, Identify, evaluation, Track, and Flush code in the
-respective language module. Java sample integration code must not depend on Kotlin sample code.
-Shared resources must not reference language-specific custom View classes.
-
-Use distinct application IDs `co.featbit.sample.kotlin` and `co.featbit.sample.java` and launcher
-labels **FeatBit Café Kotlin** / **FeatBit Café Java**. In-app branding is the same; Inspect
-identifies the language and `client.getVersion()`. Both apps can be installed together and have
-independent connection drafts, SDK storage, selections, and activity history.
-
-Keep networking and platform behavior inside the SDK. No sample-owned foreground service,
-wake lock, lifecycle probe receiver, or custom synchronization implementation is needed.
-
-## SDK integration details
-
-- Use `allVariations()` for passive snapshot browsing without evaluation events; use typed detail
-  reads only for business evaluation or the explicit Evaluate flag action.
-- Use public SDK builders to validate configuration before closing the existing client.
-- Serialize Close then Create, detach old observations, and advance a client revision so old
-  completions cannot update the replacement UI.
-- Preserve Local edits/removals in an application-owned snapshot; reconstruct TestData on return
-  rather than reusing a still-bound instance. Updates use TestData update/remove; Restore all uses
-  one replace operation. Distinguish committed and saved-only results.
-- Do not enable Bootstrap in the initial Live configuration, so missing-data fallbacks and cache
-  behavior remain observable without conflicting data precedence.
-- Credentials stay in process memory and must not enter disk preferences or saved-state bundles.
-- Use decimal conversion equivalent to `BigDecimal.valueOf` for SDK numbers, then decimal
-  arithmetic and HALF_UP rounding to implement the language-independent pricing examples.
-- After shutdown, report actual Close cleanup/delivery results rather than assuming completion.
-
-Use 5 seconds for startup readiness and a shared 5-second adoption/readiness budget for user switching. Kotlin adapter waits
-must leave room for the SDK result (for example 6 seconds around a 5-second operation); do not
-mistake an adapter wait timeout for cancellation. Reconcile pending operation results instead
-of allowing concurrent conflicting actions. Retain the SDK's default 10-second request and
-5-second Close timeout; no UI timeout editor is included.
-
-Keep an application-owned selected preset; the SDK does not expose a public current-user getter.
-Call identifyContext first and keep the old selected preset until its retained result is SUCCESS.
-While adoption is pending, suppress business/snapshot refresh from change notifications, mark prior
-explicit reads stale, and block conflicting actions. Adoption failure (including timeout) retains
-the old preset and keeps the sheet open with a retryable error; it is not a readiness timeout.
-After success, update the selected preset, refresh its values and call awaitReady with the remaining
-elapsed-time budget. If no budget remains, report readiness timeout without submitting another wait.
-Readiness timeout/failure retains the adopted user and dismisses the sheet, without rollback.
-Kotlin uses the existing retained-result coroutine adapter; Java uses callbacks on main. Neither
-cancels the SDK operation on observer timeout. Client generation rejects obsolete completions.
-Do not infer identity from flag values or create a new client merely to change users.
-
-
-## Streaming fallback integration
-
-The [Connection design](./interaction-design.md)
-and [three-state board](./ui-connection-fallback-proposal.png) are implemented in both languages.
-`ConnectionDraft`, `CafeForms`, and `SampleSession.liveOptions()` own the draft, form and
-SDK configuration respectively in each language module.
-
-Use an in-process Boolean fallback draft, initially false, alongside the existing transport
-URL drafts. Preserve it across form navigation, mode changes and Activity recreation, but
-not process death. Build options from the submitted snapshot, not mutable form state:
-
-| Mode and fallback | SDK builder settings |
-| --- | --- |
-| Streaming, off | `mode(STREAMING)`, `streamingUrl(...)`, `pollingFallback(false)` |
-| Streaming, on | `mode(STREAMING)`, `streamingUrl(...)`, `pollingUrl(...)`, `pollingFallback(true)` |
-| Polling | `mode(POLLING)`, `pollingUrl(...)`, `pollingFallback(false)`; omit Streaming URL |
-
-Do not submit a retained true fallback draft in direct Polling mode: the SDK rejects it
-with `fallback_requires_streaming`. Local TestData ignores all Live transport drafts.
-Validate both active endpoints before retiring the current client, preserving the existing
-scheme and deployment-path rules. An inactive URL must not block Apply.
-Keep user, key and Events configuration unchanged by the choice of fallback policy.
-
-The SDK owns the continuous 30-second foreground transient-failure window, polling schedule,
-cooldown and Streaming recovery probes. Do not add sample timers, manual fallback transports,
-or repeated client creation to implement recovery. Successful valid Streaming recovery returns
-the effective mode to Streaming. HTTP 401/403 and terminal failures do not trigger a bypass.
-
-Use the running client's `ConnectionInformation` for Inspect. This sample does not enable
-background polling: configured Streaming plus effective Polling and non-NONE recovery can
-identify fallback. Do not infer it from the draft or from `effectiveMode` alone if background
-polling is added later. Keep recovery/candidate failure distinct from initial readiness waits;
-recovery is not a promise of remote confirmation. Form checks have emulator evidence;
-controlled failure/recovery acceptance remains pending. See the
-[verification record](./kotlin/VERIFICATION.md) and [acceptance specification](./setup-and-acceptance.md).
-
-## Build and launch contract
-
-Use JDK 17 and the repository's Android toolchain baseline (SDK/compileSdk 34, minSdk 21,
-Java 11 bytecode, AGP 8.5.2, Gradle 8.7, Kotlin 1.9.25). Resolve a compatible Views/Material
-dependency set at implementation time rather than silently increasing the SDK requirements.
-
-Existing SDK publication command from repository root on Windows:
+1. 先在本地生成 SDK 和 Maven 元数据。
 
 ```powershell
 .\gradlew.bat :sdk:publishReleasePublicationToLocalTestRepository
 ```
 
-This produces local Maven artifacts under `build/test-repository`; it is not a remote release.
-Both samples must resolve `co.featbit:featbit-client-android:0.3.0` there by default,
-with shared `sdkVersion` and `testRepository` Gradle properties for alternate local artifacts.
-The SDK version used for publication must equal the version consumed by both apps.
-
-Kotlin sample commands from repository root (JDK 17 and Android SDK required):
+2. 构建和安装 Kotlin 示例。
 
 ```powershell
 .\gradlew.bat -p samples :kotlin:assembleDebug :kotlin:assembleRelease
 .\gradlew.bat -p samples :kotlin:installDebug
 ```
 
-Open `samples/` as the independent Gradle project in Android Studio, select the Kotlin or Java
-run configuration, and launch on an emulator or connected device. On Linux/macOS the equivalent
-commands use `bash ./gradlew`. A missing local SDK artifact must produce an actionable setup
-instruction, not an undocumented fallback to an unrelated remote version.
+3. 或在 Android Studio 中打开 `samples/`，选择 `kotlin` 或 `java`，在模拟器或真机运行。两个示例的 Release 包均启用 R8，并使用调试密钥签名，仅用于本地演示。
 
-Structure:
+默认从 `build/test-repository/` 解析 `co.featbit:featbit-client-android:0.3.0`。报缺少依赖时，先重新生成本地包。若要换版本或位置，使用 `-PsdkVersion=<版本>` 和 `-PtestRepository=<本地仓库绝对路径>`，并保证两个示例与生成的包版本一致。
 
-- `samples/kotlin/`: Kotlin application and SDK integration.
-- `samples/java/`: Java application and SDK integration.
-- `samples/shared/res/`: common XML layouts, strings, themes, and drawables.
-- `samples/shared/assets/`: common canonical demo-data assets and product image when supplied.
-- Root sample Gradle settings/build configuration and these shared design documents.
+## 工程与共享资源
 
-The Kotlin integration is readable in `SampleSession.kt`; the shared directory contains no runtime
-SDK wrapper. Each app compiles independently without depending on the other language module.
-The Release APK enables R8 and uses the debug signing key for local demonstration only.
-It is not a production distribution signing configuration.
+| 路径 | 用途 |
+| --- | --- |
+| `samples/kotlin/` | Kotlin 应用，`SampleSession.kt` 通过挂起适配器、Flow 和公开订阅接入 SDK |
+| `samples/java/` | Java 应用，`SampleSession.java` 通过 `Operation.observe` 和显式结果接入 SDK |
+| `samples/shared/res/` | 共同的 XML 布局、文案、主题和图形，不引用语言特定的自定义视图 |
+| `samples/shared/assets/` | 咖啡图片、开关和用户等示例数据 |
 
-## Java sample
+两个模块独立编译，只共用资源。启动器 **FeatBit Café Kotlin** 对应 `co.featbit.sample.kotlin`，**FeatBit Café Java** 对应 `co.featbit.sample.java`。可以同时安装，连接草稿、存储、业务选择和历史相互独立。在 Inspect 中查看实现语言和 `client.getVersion()`。
 
-The Java module has no Kotlin source or Kotlin Android plugin. It consumes the same SDK AAR
-and includes `../shared/res` and `../shared/assets` directly. Gson parses sample JSON;
-SDK builders still validate submitted values. `CafeModel.java` owns business values,
-`SampleSession.java` owns the application client, and `MainActivity.java`, `CafeViews.java`,
-and `CafeForms.java` implement the same native screens as Kotlin.
+<a id="sdk-integration-details"></a>
+## 接入细节
 
-`Operation.observe` callbacks are marshalled to the main thread. A rejected observation retries
-observation of the same operation after checking `getResult()`; it never repeats the SDK action.
-Completed registrations close. Client subscriptions close before replacement; a generation check
-rejects callbacks already queued for the retired client. Activity state listeners attach in
-`onStart` and detach in `onStop`, while SDK work remains application-owned. Initial readiness
-wait results also carry a wait revision so they cannot overwrite a later Identify result.
+- 应用层只持有一个活动客户端。页面按生命周期添加和解除订阅，退出页面不关闭客户端。使用订阅的初始值或适配器的初始通知渲染，避免先查询再订阅时遗漏更新。
+- 操作不能阻塞主线程。移除观察者或取消协程等待不会取消底层操作。检查注册失败和外层结果，发生冲突时等待现有操作结束。
+- 列表用 `allVariations()` 查看快照。只有业务展示和主动点击 **Evaluate flag** 才执行对应的类型化读取。普通重绘不产生重复事件。
+- 先用公开构建器校验配置。替换时解除旧订阅、关闭旧客户端、处理清理和未发送结果，再创建新实例。通过客户端代次拒绝旧回调。
+- 本地修改和移除操作保存到应用内快照。返回本地演示时重建 TestData。更新和移除调用相应操作，恢复全部使用一次 `replace`，区分已提交和仅保存。真实连接初始配置不使用预置值，便于观察缓存和默认值。
+- 密钥只保留在当前进程，不能写入偏好设置和保存状态。网络与系统调度交由 SDK，示例不需要额外的前台服务、唤醒锁、测试接收器或自定义同步实现。
+- 数值采用与 `BigDecimal.valueOf` 一致的转换方式，按十进制和 `HALF_UP` 规则计算价格。
 
-From the repository root:
+### 切换用户与超时
+
+启动就绪等待 5 秒。切换用户时，身份切换和等待就绪共用 5 秒。SDK 的请求与关闭超时保留默认 10 秒和 5 秒。Kotlin 外层等待需为结果传递留出时间，例如给 5 秒操作设置 6 秒适配器等待。等待超时后仍需核实原操作结果。
+
+1. 应用自行保存当前用户。调用 `identifyContext` 后保留旧选择，将之前的主动读取标为过期。切换期间暂停通知引起的业务刷新，阻止冲突操作。
+2. 身份切换失败或超时，保留旧用户和选择面板，显示可重试错误。切换成功后更新用户和数据，使用剩余时长调用 `awaitReady`。若预算耗尽，直接显示等待就绪超时。
+3. 等待就绪失败或超时后保留已切换的用户并关闭面板。不要通过开关值推断身份，也无需为切换用户重建客户端。Kotlin 使用保留结果的适配器，Java 使用主线程回调，均需隔离旧请求。
+
+## 推送失败时转轮询
+
+两种实现都由 `ConnectionDraft` 保存草稿，`CafeForms` 管理界面，`SampleSession.liveOptions()` 创建 SDK 选项。草稿默认关闭回退，在进程内跨页面、模式和屏幕旋转保存。按提交时的快照构建配置，规则参见[效果图](./ui-connection-fallback-proposal.png)。
+
+| 当前选择 | 构建器参数 |
+| --- | --- |
+| 推送，关闭回退 | `mode(STREAMING)`、`streamingUrl(...)`、`pollingFallback(false)` |
+| 推送，开启回退 | `mode(STREAMING)`、`streamingUrl(...)`、`pollingUrl(...)`、`pollingFallback(true)` |
+| 直接轮询 | `mode(POLLING)`、`pollingUrl(...)`、`pollingFallback(false)`，省略推送地址 |
+
+直接轮询时提交开启回退会收到 `fallback_requires_streaming`。只校验当前使用的地址，未激活的草稿不能阻止应用设置。本地模式忽略所有真实连接草稿。回退选择不影响用户、密钥和事件设置。
+
+持续 30 秒的前台临时故障窗口、轮询、冷却和恢复探测都由 SDK 控制。恢复同步成功后自动回到推送，HTTP 401、403 和终止性错误不会通过回退绕开。
+
+检查页读取活动客户端的 `ConnectionInformation`。示例未启用后台轮询，因此配置为推送、实际为轮询且恢复状态非 `NONE` 时可以识别回退。如果加入后台轮询，还需区分实际切换原因。探测失败、初始等待和远端确认各自独立。表单检查与受控故障恢复验证的范围见[验证记录](./kotlin/VERIFICATION.md)与[验收场景](./setup-and-acceptance.md)。
+
+<a id="java-sample"></a>
+## Java 示例
+
+Java 模块不含 Kotlin 源文件或 Kotlin Android 插件，直接引入两个共享资源目录。Gson 解析示例 JSON，SDK 构建器校验提交值。`CafeModel.java` 管理业务数据，`SampleSession.java` 持有客户端，`MainActivity.java`、`CafeViews.java` 和 `CafeForms.java` 负责界面。
+
+`Operation.observe` 在主线程通知。注册被拒绝时，先查 `getResult()`，必要时重新观察同一个操作，避免重复执行业务动作。操作完成后关闭注册。页面在 `onStart` 注册，在 `onStop` 移除。旧客户端已经排队的回调和旧的首次就绪结果都要按代次过滤。
 
 ```powershell
 .\samples\gradlew.bat -p samples :java:assembleDebug :java:assembleRelease
@@ -194,69 +85,36 @@ From the repository root:
 .\samples\gradlew.bat -p samples :java:installDebug :java:assembleDebugAndroidTest
 adb install -r samples/java/build/outputs/apk/androidTest/debug/java-debug-androidTest.apk
 adb shell am instrument -w co.featbit.sample.java.test/androidx.test.runner.AndroidJUnitRunner
-# Start the shared protocol fixture in another terminal for the Live test:
+# 联调时在另一个终端启动公共协议测试服务。
 python samples/tools/protocol_fixture.py
 adb shell am instrument -w -e live true co.featbit.sample.java.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-On Linux/macOS replace `.\samples\gradlew.bat` with `bash samples/gradlew`.
-See [Java setup and source map](./java/README.md) and [Java evidence](./java/VERIFICATION.md).
+参阅 [Java 源码导航](./java/README.md)和[验证记录](./java/VERIFICATION.md)。
 
-## Endpoints and local development
+<a id="endpoints-and-local-development"></a>
+## 地址和本地联调
 
-- Hosted example placeholders: `wss://evaluation.example.com`, `https://evaluation.example.com`,
-  and `https://events.example.com`. These are fictional and not working hosted demo services.
-- Android Emulator uses `10.0.2.2` to reach the development host; `localhost` inside the emulator
-  is the emulator itself. Use the service's actual exposed port and deployment base path.
-- A physical device uses a reachable host LAN address/DNS name, with server binding and firewall
-  configured appropriately. Do not use emulator-only addressing on a physical device.
-- Streaming accepts `ws://` and `wss://`; Polling and Events accept `http://` and
-  `https://`, for any valid host in both Debug and Release. The sample application's
-  main manifest enables cleartext traffic for local, LAN and remote HTTP/WS endpoints.
-  HTTPS/WSS certificate verification remains enabled.
-- SDK host applications control their own Android cleartext policy; see the
-  [integration guide](../docs/integration.md#android-cleartext-connections).
-- Connection settings remain process-memory-only. Re-enter them after process death. Rotation
-  retains them. Android's ordinary sandbox storage, including SDK cache, is independent per app.
+- `wss://evaluation.example.com`、`https://evaluation.example.com` 和 `https://events.example.com` 都是占位地址。按实际部署填入端口和路径前缀。
+- 模拟器使用 `10.0.2.2` 访问开发机，`localhost` 指向模拟器自身。真机使用可达的局域网地址或域名，检查服务监听与防火墙配置。
+- 推送支持 `ws://`、`wss://`，轮询和事件支持 `http://`、`https://`。示例清单允许明文联调，HTTPS 和 WSS 仍校验证书。业务应用单独配置[网络安全策略](../docs/integration.md#android-cleartext-connections)。
+- 旋转屏幕保留配置，进程重启后需重新输入连接信息。两个应用的本地 SDK 缓存分别保存在各自的沙盒中。
 
-## Engineering validation
+## 验证与受控测试
 
-Both Debug and R8 Release variants must build and run against the same published local SDK
-artifact. Existing `consumer-tests` remain the independent API/compiler/AAR/R8 acceptance suite;
-the samples do not replace those tests. Java compatibility continues to be checked there as well
-as in the Java sample. Check observation cleanup, no duplicate clients, late-result isolation,
-and independent package storage with focused tests where appropriate.
+使用同一个本地 SDK 分别构建并运行 Debug 和 R8 Release。按[共同验收场景](./setup-and-acceptance.md#common-scenario-matrix)核对两个示例。S25 需要在两种构建下检查可见界面，记录应用、SDK 版本、构建类型、设备与系统及证据。独立 API、编译器、AAR 和 R8 兼容性继续由 [consumer-tests](../consumer-tests/README.md) 验证。
 
-Run the [shared behavioral scenarios](./setup-and-acceptance.md#common-scenario-matrix) for each
-implementation. S25 covers visible behavior across configurations; additionally perform it on
-Debug and R8 Release. Record app/artifact/SDK version, build variant, device/OS, and evidence.
-
-For deterministic rare failures (Create/Close failure, capacity rejection, stale callback races),
-use focused sample-side tests or controlled fixtures during implementation. Never add an exported
-test receiver or simulate a success state in the ordinary sample UI to make acceptance pass.
-
-
-## Deterministic sample tests
+对创建或关闭失败、容量拒绝、旧回调竞争等低概率场景使用专项测试或受控服务。核查观察者释放、单客户端复用、延迟结果隔离和应用存储独立性。普通示例包无需添加测试入口或导出的测试接收器。
 
 ```powershell
 .\gradlew.bat -p samples :kotlin:testDebugUnitTest :kotlin:lintDebug :kotlin:lintRelease
 .\gradlew.bat -p samples :kotlin:assembleDebug :kotlin:assembleDebugAndroidTest
-# Separate terminal; binds only to the developer machine's loopback interface:
+# 在另一个终端启动，仅绑定开发机回环地址。
 python samples/tools/protocol_fixture.py
-# adb must be on PATH; use an Android emulator (10.0.2.2 is host loopback):
+# 确保 PATH 中有 adb，模拟器通过 10.0.2.2 连接开发机。
 adb install -r samples/kotlin/build/outputs/apk/debug/kotlin-debug.apk
 adb install -r samples/kotlin/build/outputs/apk/androidTest/debug/kotlin-debug-androidTest.apk
 adb shell am instrument -w -e live true co.featbit.sample.kotlin.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Without `-e live true`, the fixture-dependent Live test is skipped. The Local test needs no service.
-The fixture exercises real SDK HTTP/WebSocket requests and event delivery with fictional data;
-it does not replace acceptance against a deployed FeatBit environment. Stop it with Ctrl+C.
-The ordinary sample APK contains no fixture URL, preset real key, exported test receiver, or test hook.
-Only the separately installed instrumentation APK drives these checks. Captures are written to its
-target app's external `files/screenshots` directory.
-
-Set `sdk.dir` in untracked `samples/local.properties`, or configure `ANDROID_HOME`.
-If dependency resolution reports a missing `co.featbit` artifact, publish the SDK with the first
-command above, then build again. `-PtestRepository=<absolute Maven directory>` and
-`-PsdkVersion=<version>` can select another locally published SDK.
+省略 `-e live true` 可跳过依赖测试服务的用例。本地测试无需服务。测试服务只绑定回环地址，使用虚构数据验证 SDK 的实际 HTTP、WebSocket 请求和事件投递，结束后用 Ctrl+C 停止。验证真实部署还需连接对应的 FeatBit 环境。设备测试由单独安装的测试 APK 驱动，截图写入目标应用外部存储下的 `files/screenshots`。
