@@ -4,7 +4,7 @@
 
 适用于 Android API 21 及以上的应用。SDK 使用 Kotlin 编写，提供兼容 Java 的接口，字节码目标为 Java 11。
 
-用新版结账页做灰度发布时，在 [FeatBit](https://github.com/featbit/featbit) 后台设置分流比例。服务端按用户和规则计算开关值，应用从本地读取结果。`true` 和 `false` 分别展示什么，由应用代码决定。用户付款成功时，再上报一次购买事件。
+用新版结算页做灰度发布时，在 [FeatBit](https://github.com/featbit/featbit) 后台设置分流比例。服务端按用户和规则计算开关值，应用从本地读取结果。`true` 和 `false` 分别展示什么，由应用代码决定。用户付款成功时，再上报一次购买事件。
 
 ## 安装
 
@@ -121,7 +121,7 @@ public final class FeatureFlags {
                                     // 等待超时后仍会继续同步。
                                 }
                                 boolean enabled = client.boolVariation("new-checkout", false);
-                                // 根据 enabled 显示新版或旧版结账页。
+                                // 根据 enabled 显示新版或旧版结算页。
                             });
                     if (!readyObserver.isSuccess()) {
                         Log.e("FeatBit", "注册就绪回调失败，错误码 " + readyObserver.getCode());
@@ -273,13 +273,15 @@ Outcome<ClientOptions> options = ClientOptions.builder()
 
 ## 事件上报与 A/B 测试
 
-**只统计功能使用次数**时，在功能真正启动成功的回调里调用一次 `client.track("recording_started")`。事件名与后台指标的事件键保持一致。这一步无需为该功能专门创建开关。同一用户实际操作三次，按人数去重算一个人。SDK 在同一事件组内会合并用户信息、事件名和数值都相同的记录，三次调用可能只发出一条。精确计次应与独立业务流水核对。
+**只统计加入购物车的次数**时，在商品成功加入购物车后调用一次 `client.track("add_to_cart")`。事件键要与后台指标一致，单独上报无需创建功能开关。
+
+同一用户成功添加三次商品，按人数去重仍算一人。SDK 在同一事件组内会合并用户信息、事件名和数值都相同的记录，三次调用可能只发送一条。需要精确计次时，请与业务系统的操作记录核对。
 
 **比较两种方案的转化**时，先在展示页面时读取实验绑定的开关，再在真实业务成功时上报指标。下例的两个操作发生在不同时间。
 
 ```java
 boolean enabled = client.boolVariation("new-checkout", false);
-// 根据 enabled 展示分配到的结账页。
+// 根据 enabled 展示分配到的结算页。
 
 // 以下代码放在支付成功回调里，每笔成功订单只调用一次。
 Outcome<TrackResult> tracked = client.track("purchase", 12.5);
@@ -344,7 +346,7 @@ if (!allChanges.isSuccess()) {
 }
 Outcome<ChangeSubscription> checkoutChanges = client.subscribeFlag("new-checkout", change -> {
     boolean enabled = client.boolVariation("new-checkout", false);
-    // 刷新结账页。
+    // 刷新结算页。
 });
 if (!checkoutChanges.isSuccess()) {
     allChanges.getValue().getRegistration().close();
