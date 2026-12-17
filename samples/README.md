@@ -1,69 +1,39 @@
-# FeatBit Café — Shared Sample App Design
+# FeatBit 咖啡馆 · Android 示例
 
-Status: Kotlin and Java samples are implemented in `kotlin/` and `java/`.
-Build and run: [implementation guide](./implementation-guide.md). Verification scope: [Kotlin validation](./kotlin/VERIFICATION.md) and [Java validation](./java/VERIFICATION.md).
-Native visual tokens and implementation adaptations: [visual system](./DESIGN.md).
+[运行指南](./implementation-guide.md) · [后台配置与验收](./setup-and-acceptance.md) · [Kotlin 验证记录](./kotlin/VERIFICATION.md) · [Java 验证记录](./java/VERIFICATION.md)
 
-Design revision: 2026-10-03. The expanded interactions, state rules, business contract,
-and behavioral acceptance below are accepted design scope. Engineering decisions are documented separately.
+这个原生示例用一杯咖啡演示开关如何改变页面、文案、价格和菜单。可以先在本地修改，再连接自己的 FeatBit 环境观察真实分流。订单仅做模拟，不涉及支付、购物车、账号后台或实际履约。
 
-This document is the shared design for the **Kotlin and Java Android samples**.
-Both apps demonstrate the same business scenario, screens, flag contract, SDK behavior,
-and acceptance criteria. Language-specific integration code differs; product behavior does not.
+[Kotlin](./kotlin) 和 [Java](./java/README.md) 使用同一套设计、业务规则和验收场景，各自实现 SDK 接入。界面保持英文，下面保留对应按钮名称，便于查找。设计基于 2026 年 10 月 3 日版本。
 
-## Run the sample
+## 第一次运行
 
-On the Demo screen, the open-detail icon beside each flag-driven component opens
-its matching flag: checkout layout, promo message, discount pricing, or cup-size menu.
-These shortcuts are available in both Compact and Classic checkout layouts.
-In Compact checkout, the discount shortcut sits immediately to the right of the
-discount badge (for example, **10% off**). With zero discount, the badge is hidden
-and the shortcut remains next to the total price.
-The Flags list shows current snapshots. Open a flag's detail page to use
-**Evaluate flag** and inspect its last explicit result. The list has no evaluation panel.
+准备 JDK 17 和 Android SDK Platform 34。应用最低支持 API 21，首次运行推荐 API 34 模拟器。
 
-Both samples are available and use the same shared resources and design boards.
-Use JDK 17 and install Android SDK Platform 34. An API 34 emulator is recommended
-for the first run; the app supports Android API 21 and later.
+### 1. 在本机生成 SDK
 
-### 1. Publish the SDK locally
+在 SDK 仓库根目录执行对应系统的命令。示例默认从 `build/test-repository/` 解析 `0.3.0`。修改 SDK 后需要重新运行。
 
-From the repository root (`featbit-android-client-sdk/`), run:
-
-**Windows PowerShell:**
+**Windows PowerShell**
 
 ```powershell
 .\gradlew.bat :sdk:publishReleasePublicationToLocalTestRepository
 ```
 
-**Linux/macOS:**
+**Linux 和 macOS**
 
 ```bash
 bash gradlew :sdk:publishReleasePublicationToLocalTestRepository
 ```
 
-The sample resolves the default SDK version, `0.3.0`, from
-`build/test-repository/`. Repeat this publication step after changing the SDK.
+### 2. 打开独立示例工程
 
-### 2. Open the sample in Android Studio
+1. 在 Android Studio 中选择 **File → Open**，打开包含独立 `settings.gradle.kts` 的 `samples/` 目录。
+2. 将 Gradle JDK 设为 17，等待同步。如果依赖 `co.featbit:featbit-client-android` 无法解析，先完成上一步再同步。
+3. 选择 `kotlin` 或 `java` 运行配置和 `debug` 变体，选中设备，点击 **Run**。
+4. 打开 **FeatBit Café Kotlin** 或 **FeatBit Café Java**。首次进入本地演示，无需密钥或在线服务。连接真实服务前先看[环境配置](./setup-and-acceptance.md)和[网络设置](./implementation-guide.md#endpoints-and-local-development)。
 
-1. Select **File → Open** and open the **`samples/` directory**, which contains
-   its own `settings.gradle.kts`. Open this directory rather than the repository
-   root or the `samples/kotlin/` module directory.
-2. Set **Gradle JDK** to **JDK 17** in Android Studio's Gradle settings.
-3. Wait for Gradle sync to finish. If `co.featbit:featbit-client-android` cannot
-   be resolved, complete the local publication step above and sync again.
-4. Select the **kotlin** or **java** app run configuration and a running emulator or connected
-   Android device, then click **Run**. Use the **debug** build variant for development.
-
-The launcher apps are named **FeatBit Café Kotlin** and **FeatBit Café Java**. Each starts with a local TestData
-demo, so no SDK key or running FeatBit service is needed for the first launch.
-For Live mode, follow the [environment setup](./setup-and-acceptance.md) and
-[endpoint instructions](./implementation-guide.md#endpoints-and-local-development).
-
-### Optional: install from the command line
-
-With an emulator or device connected, run from the repository root:
+也可以连接设备后从仓库根目录安装。Java 示例把 `:kotlin:installDebug` 换成 `:java:installDebug`。切换 SDK 版本或仓库位置见[构建参数](./implementation-guide.md#build-and-launch-contract)。
 
 ```powershell
 # Windows PowerShell
@@ -75,167 +45,57 @@ With an emulator or device connected, run from the repository root:
 bash samples/gradlew -p samples :kotlin:installDebug
 ```
 
-For Java, replace `:kotlin:installDebug` with `:java:installDebug`.
-Then open **FeatBit Café Kotlin** or **FeatBit Café Java** on the device. See the
-[implementation guide](./implementation-guide.md#build-and-launch-contract)
-for custom SDK versions and repository locations.
+## 在界面上试一次分流
 
-## 1. Purpose and scope
+1. **Demo（演示）** 默认展示 Alex 和紧凑版结账页。点击结账布局旁的详情图标，进入 `sample-new-checkout`。
+2. **Flags（开关）** 将布尔值从 `true` 改为 `false`，返回演示页。页面应切换到经典布局，杯型和价格保持不变。点击 **Evaluate flag** 可以查看本次读取的值和原因。
+3. **Connection（连接）** 按[后台配置](./setup-and-acceptance.md)准备开关，选择 **Live Connection**，填入客户端密钥和地址，点击 **Apply and reconnect**。
+4. 在演示页点击 **Switch** 从 Alex 切换到 Sam。按示例规则，免费用户看到经典布局，专业用户看到紧凑布局。本地演示共用同一份数据，只有实际连接服务端才会按规则分流。
+5. 点击 **Place demo order** 模拟下单，到 **Inspect（检查）** 查看事件上报结果，再用 **Flush events** 尝试发送。
 
-Help developers experience feature flags in a small coffee-ordering app, then understand
-and reuse the SDK integration. The sample combines a business demonstration with SDK
-inspection. Orders are simulated: there is no payment, shopping cart, account backend,
-or actual fulfillment.
+![演示、开关与检查三个主页面的设计示意](./ui-overview-v2.png)
 
-The primary journey is:
+上图是设计示意，实际运行状态以应用为准。其余图示包括[两种结账布局](./ui-checkout.png)、[连接与切换用户](./ui-connection-users.png)、[编辑开关](./ui-flag-editing.png)和[推送转轮询](./ui-connection-fallback-proposal.png)。
 
-1. Launch a working local demo without credentials or a running service.
-2. Change local flags and observe the business UI update.
-3. Configure a FeatBit environment and connect to it.
-4. Change flags and targeting rules in FeatBit and observe remote updates.
-5. Switch users, go offline, and inspect event-operation results.
+## 页面与操作细节
 
-A successful sample demonstration does not replace the SDK's release or physical-device
-acceptance. The implementation guide explains the separate engineering verification responsibilities.
+### 演示页
 
-## 2. Design boundary and document map
+- 咖啡商品包含促销文案、杯型、原价与折扣。经典版用纵向单选列表、独立明细和通栏下单按钮。紧凑版用分段选择和合并的金额与下单区。两种布局使用相同的计价和上报逻辑。
+- 四处受开关影响的位置均提供详情入口。紧凑版的折扣入口在折扣标签右侧，折扣为零时标签隐藏，入口仍在总价旁。
+- 页面始终显示 **Simulated order. No payment.**，表示不会实际付款。
 
-This is one Android product design, independent of implementation language. Kotlin and Java
-are implementations of this contract; neither gets a separate UI or business specification.
-Android navigation, accessibility, lifecycle-visible behavior, and SDK outcome semantics are
-product/platform requirements. Async APIs, widgets, file structure, and build tools are engineering choices.
+### 开关页
 
-- This document: audience, screens, visuals, data, business rules, scope, and success criteria.
-- [Interaction design](./interaction-design.md): state transitions, controls, errors, and continuity.
-- [Environment and acceptance](./setup-and-acceptance.md): demonstration data and observable scenarios.
-- [Implementation guide](./implementation-guide.md): Kotlin/Java APIs, native Views, shared resources,
-  module organization, build/run instructions, and engineering verification.
+- 列出四个预期开关、类型和值。开关缺失时保留该行，便于查看默认值。列表只读快照，不额外上报评估事件。
+- 进入详情后可查看预期类型与默认值。**Current snapshot** 表示当前快照，**Last explicit evaluation** 表示带时间的上一次主动读取。第一次读取前显示 **Not evaluated yet**。相关开关、身份或客户端变化后显示 **Out of date**，需要再次主动读取。
+- 结果可能是 `MATCH`、`CLIENT_NOT_READY`、`FLAG_NOT_FOUND`、`WRONG_TYPE` 或 `ERROR`。菜单摘要由示例应用按业务结构生成。
+- 本地模式可编辑、移除和恢复开关，**Restore all demo flags** 恢复全部本地初始值。在线模式只读，修改开关请到后台操作。
 
-## 3. Visual reference
+### 检查页
 
-Updated 2026-10-03 for both Kotlin and Java implementations. The overview shows Flags
-in Local Demo, including **Restore all demo flags** (hidden in Live mode), without a list
-evaluation panel. Checkout diagrams show all four flag shortcuts and the discount shortcut
-after the badge. The connection board documents automatic user-sheet dismissal.
-`ui-design.png` is an identical copy of the current overview. See [image review notes](./image-prompts.md)
-for condensed states and implementation boundaries.
+查看配置模式、实际同步模式、连接状态、暂停原因、本地数据、远端确认、最近成功和失败时间。**Offline mode** 切换当前客户端的离线状态。事件结果与开关同步状态分开展示。
 
-![FeatBit Café: Demo, Flags, and Inspect UI concept](./ui-overview-v2.png)
+最近活动只在内存中保存有限条目，时间为应用观察到的时间。页面不会推测未公开的缓存来源、队列长度、传输轨迹或投递回执。实现语言和 SDK 版本用于区分验证记录。
 
-- [Classic and compact checkout comparison](./ui-checkout.png)
-- [Connection and user-switching flows](./ui-connection-users.png)
-- [Local flag editing and evaluation details](./ui-flag-editing.png)
-- [Detailed interaction and state specification](./interaction-design.md)
-- [Environment setup and behavioral acceptance](./setup-and-acceptance.md)
-- [Image generation briefs and review notes](./image-prompts.md)
+### 连接页
 
-This generated image is a visual concept, not a screenshot of an implemented app.
-It illustrates the Live state of the three main screens. The written behavior below
-governs states not shown in the image, including first launch, local editing, connection
-setup, errors, and user switching.
+- 选择 **Local Demo** 或 **Live Connection**。在线默认使用推送并启用事件。启用事件必须填写事件地址，也可以明确关闭。
+- 推送模式下可开启 **Fallback to polling**，默认关闭，启用后需填轮询地址。直接选择轮询时隐藏回退选项。
+- 输入错误会显示在字段旁。只有点击 **Apply and reconnect** 后设置才生效。修改创建参数需要关闭旧客户端并建立新实例，旧回调不能覆盖新状态。创建完成、恢复在线和握手成功都不能代替远端数据确认。
+- 密钥遮罩显示，活动记录不包含凭据。配置和草稿只在当前进程内保留，旋转屏幕后仍在。重启进程回到本地模式、Alex 和默认开关。
 
-Use native Android/Material navigation and controls, warm neutral surfaces, espresso-brown
-primary actions, restrained amber accents, and explicit status text. Keep the business
-preview prominent and the inspection screens compact and readable. UI copy is English
-in both apps. Support light/dark themes, system font scaling, accessible touch targets,
-system Back, and window/keyboard insets. Adapt navigation and content for wider windows.
+<a id="5-flag-and-business-contract"></a>
+## 四个开关和计价规则
 
-The revised overview shows Sam/pro. Canonical presets remain Alex/free and Sam/pro.
-`ui-design.png` mirrors the current overview. The app coffee crop uses the independent
-`shared/assets/cafe-reference.png`, which is not replaced when design boards change.
-Images illustrate composition; exact strings, data, and interaction rules are governed by
-these documents. All implementations present the same product imagery and visual system.
+| 开关键 | 类型 | 影响 | 读取失败时 | 本地初始值 |
+| --- | --- | --- | --- | --- |
+| `sample-new-checkout` | 布尔 | 经典或紧凑布局 | `false` | `true` |
+| `sample-promo-message` | 文本 | 促销文案 | `Fresh coffee, made for you.` | `A little treat, on us.` |
+| `sample-discount-percent` | 数字 | 折扣百分比 | `0` | `10` |
+| `sample-menu-config` | JSON | 杯型和默认选择 | 基础菜单 | 基础菜单 |
 
-## 4. Navigation and screens
-
-Use three primary destinations: **Demo**, **Flags**, and **Inspect**. Open **Connection**
-from a settings action. Keep the selected destination and current business state through
-Activity recreation. A compact shared status strip identifies Local or Live mode and
-summarizes the current SDK state without implying a remote connection in Local mode.
-
-### Demo
-
-- Show the current sample user and a **Switch** action opening the user panel.
-- Display one coffee product, promo text, cup-size choices, price, and discount.
-- A Boolean flag switches between classic and compact checkout layouts.
-- Classic uses a vertical size radio list, separate price breakdown, and full-width order
-  button. Compact uses segmented sizes and a unified amount/order action surface. Preserve
-  the selection when switching layouts; neither layout changes pricing or event behavior.
-- Provide unobtrusive links from affected UI regions to their flag details.
-- **Place demo order** records a simulated action and calls Track in Live mode.
-- Always state **Simulated order. No payment.**
-
-### Flags
-
-- List the four demo flags, their expected types, current values, and detail actions.
-- Keep a row visible for a missing demo flag so its fallback remains discoverable.
-- Passive list inspection must not collect evaluation events.
-- A detail view shows the expected type and fallback. **Evaluate flag** performs an explicit
-  evaluation and displays the returned value and reason.
-- Separate **Current snapshot** from timestamped **Last explicit evaluation**. Relevant flag,
-  identity, or client changes mark the previous evaluation **Out of date** without silently
-  evaluating again. Before the first evaluation, display **Not evaluated yet**.
-- Distinguish `MATCH`, `CLIENT_NOT_READY`, `FLAG_NOT_FOUND`, `WRONG_TYPE`, and `ERROR`.
-- Local mode supports editing values, removing a flag, and restoring defaults through TestData.
-- Live mode is read-only and directs the developer to FeatBit to change flag configuration.
-- JSON summaries come from the sample's validated menu schema, not inferred SDK metadata.
-
-### Inspect
-
-- Show configured/effective sync mode, sync status, all pause reasons, local-data availability,
-  remote confirmation, nullable success/failure times, and safe diagnostics when available.
-- Provide an **Offline mode** switch for the existing client and **Flush events** action.
-- Show actual Track and Flush outcomes, separately from synchronization status.
-- Show a bounded in-memory recent-activity list of application actions and SDK notifications.
-- Record timestamps as observations; the list is not a complete network or SDK audit log.
-- Never invent per-flag cache provenance, queue lengths, transport traces, or delivery receipts.
-
-### Connection
-
-The Kotlin sample implements Streaming fallback settings. See the
-[three-state proposal](./ui-connection-fallback-proposal.png) and
-[interaction contract](./interaction-design.md).
-Streaming exposes **Fallback to polling**, off by default; enabling it requires a Polling URL.
-Direct Polling hides the fallback control. Settings apply only after **Apply and reconnect**.
-
-- Choose **Local Demo** or **Live Connection**.
-- Live configuration contains Client SDK Key, Streaming/Polling selection, applicable sync
-  endpoint, and an explicit events-enabled choice with Events URL when enabled.
-- Start Live configuration with Streaming and events enabled, matching the SDK defaults.
-  Missing Events URL requires a correction or explicit opt-out, not silent disabling.
-- Validate configuration before applying it and show useful errors next to the fields.
-- **Apply and reconnect** closes the previous client and creates a new one when creation-time
-  settings change. Conflicting actions wait for this transition; old results cannot overwrite the new state.
-- Do not treat client creation, online transition, or connection handshake as remote readiness.
-- Use fictional placeholders, mask the Key field, and exclude credentials from activity logs.
-  Entered connection settings and drafts last only for the current process, survive rotation,
-  and are never restored after process death. Process restart starts Local Demo with Alex
-  and the default test flags.
-
-## 5. Flag and business contract
-
-| Flag key | Type | Business effect | Fallback / local initial value |
-| --- | --- | --- | --- |
-| `sample-new-checkout` | Boolean | Classic versus compact checkout | `false` / `true` |
-| `sample-promo-message` | String | Promo copy | `Fresh coffee, made for you.` / `A little treat, on us.` |
-| `sample-discount-percent` | Number | Displayed discount and order amount | `0` / `10` |
-| `sample-menu-config` | JSON | Available cup sizes and default selection | Basic menu / basic menu |
-
-The basic menu contains `sizes` (Small, Regular, Large) and `defaultSize` (the ID `regular`).
-Each size has an `id` and `label`; stable IDs are `small`, `regular`, and `large`.
-The default selection refers to an existing size ID. Validate nonempty sizes, unique IDs,
-nonblank labels, and a valid default selection in sample business code.
-
-Use a base price of USD 5.00 for this demonstration; cup sizes do not change the base price.
-Accept a finite discount between 0 and 100 inclusive, otherwise use the business fallback
-of zero. Calculate using decimal arithmetic and round the final total to two decimal places
-with half-up rounding (a halfway amount rounds upward for these nonnegative prices).
-Display discount amount as base price minus rounded total. A 10% discount
-therefore displays USD 4.50. Preserve a selected size if a menu update still contains it;
-otherwise use the new valid default. Capture displayed size, discount, and total at the order
-tap; subsequent flag changes must not alter that simulated order or its Track numeric value.
-
-Canonical copyable menu value (data, not application implementation):
+可直接复制下列基础菜单作为 JSON 开关的值。
 
 ```json
 {
@@ -248,127 +108,51 @@ Canonical copyable menu value (data, not application implementation):
 }
 ```
 
-Require a JSON object with the documented field types; ignore additional fields. JSON null,
-missing fields, an empty size list, duplicate IDs, blank IDs/labels, or an unknown default ID
-produce the business fallback. IDs are matched exactly and case-sensitively. Do not infer size
-prices: all sizes cost USD 5.00 before discount. Zero discount hides the promo price decoration;
-100% displays USD 0.00 and still permits a simulated order.
+- 菜单必须是对象，`sizes` 为非空数组。每项的 `id` 和 `label` 为非空字符串，标识唯一且区分大小写，`defaultSize` 必须指向已有杯型。忽略额外字段。已有选择仍在新菜单中时保留，否则改用新默认杯型。
+- JSON 为空、缺字段、类型不符、杯型重复或默认项不存在时，应用提示 **Invalid menu configuration** 并退回基础菜单。合法 JSON 也可能不符合菜单规则，此时不应显示 SDK 类型错误。
+- 每种杯型原价均为 5.00 美元。只接受 0 到 100 之间的有限折扣百分比，超出范围按零处理。使用十进制计算，最终金额四舍五入至两位小数。优惠额为原价减去舍入后的总价。10% 折扣显示 4.50 美元，零折扣隐藏优惠装饰，100% 折扣允许模拟下单。
+- 点击下单时固定杯型、折扣和显示金额，后续开关变化不会改变该笔订单或对应的事件数值。
 
-A JSON value can be valid to the SDK but invalid as a menu. Display **Invalid menu configuration**
-and use the basic menu in that case. Do not mislabel this as SDK `WRONG_TYPE`. These menu
-and discount checks are sample business rules, not new SDK validation requirements.
+## 本地演示与真实连接
 
-## 6. Local and Live behavior
-
-| Capability | Local Demo | Live Connection |
+| 能力 | 本地演示 | 真实连接 |
 | --- | --- | --- |
-| Default launch | Available immediately | Explicit configuration required |
-| Source | TestData | Built-in Streaming or Polling |
-| Flag edits | In-app TestData operations | FeatBit control plane |
-| User targeting | Not simulated; all users share the test snapshot | Evaluated by the service |
-| Events | Disabled; explain this in the UI | Actual SDK outcomes |
-| Production cache | Disabled by TestData | SDK cache behavior |
-| Readiness | Local readiness | Separate local availability and remote confirmation |
+| 启动 | 直接可用 | 需要环境配置 |
+| 数据来源 | TestData | 推送或轮询 |
+| 修改开关 | 应用内编辑 | 后台修改 |
+| 用户定向 | 所有用户共享测试快照 | 服务端按规则判断 |
+| 事件 | 关闭 | 查看实际操作结果 |
+| 持久化缓存 | 不使用正式缓存 | 遵循 SDK 配置 |
+| 就绪 | 本地可用 | 本地有值和远端已确认分别显示 |
 
-Local Demo is not the same as setting a Live client offline. TestData has its own lifecycle:
-updates while paused can return `SAVED_FOR_NEXT_START`, which must not be presented as
-already applied. Show `COMMITTED` only when the returned result says so.
+本地演示暂停期间修改可能返回 `SAVED_FOR_NEXT_START`，表示下次启动时应用。只有 `COMMITTED` 表示已生效。同一进程内切换到真实连接再返回，保留本地编辑和移除结果。恢复操作只修改本地测试数据。
 
-Offline Live operation retains available local values. New Track calls are suppressed;
-already accepted events remain subject to SDK retention limits. Returning online does
-not itself guarantee remote readiness. A terminal subsystem requires a new client to retry.
+真实连接主动离线后仍可读本地值，新增事件会被抑制，已接收事件受队列保留限制。回到在线后仍需等待远端确认。终止性错误需要新建客户端。无远端值且缓存不匹配时使用默认值，不借用本地演示数据。
 
-Retain Local edits, including removed flags, when leaving Local mode. Returning to Local in
-the same process restores those edits. Restore actions affect only Local test data; they never
-modify Live configuration, server flags, SDK cache, or user identity.
+## 用户、事件与状态
 
-Without remote data or matching cached data, Live uses the documented fallbacks; it must not
-present the Local demo snapshot as if it came from the service.
-
-## 7. Users and targeting
-
-| Display name | Key | Attribute |
+| 用户 | 标识 | 属性 |
 | --- | --- | --- |
 | Alex | `sample-alex` | `plan=free` |
 | Sam | `sample-sam` | `plan=pro` |
 
-Start with Alex. The Live setup guide should explain how to create a targeting rule enabling
-`sample-new-checkout` for `plan=pro`, with a false default. Do not implement this targeting
-rule inside the app. Local mode explicitly explains that switching users does not simulate targeting.
+切换用户时先调用 `identifyContext`，成功后再用剩余的 5 秒预算等待 `awaitReady`。身份切换成功前保留原用户，切换失败则保留面板。身份已切换但同步超时，保留新用户。一次只处理一个请求。
 
-Use identifyContext followed by awaitReady for user changes, with visible pending and outcome
-states. Keep the old selection until adoption succeeds; adoption failure keeps the sheet open.
-After adoption, select the new user and wait for readiness within the remaining 5-second budget. A synchronization timeout does not imply that the identity
-change was rolled back; do not restore the old user label solely because a wait timed out.
-Allow only one user change at a time; an older change must not overwrite a newer selection.
+真实连接下，模拟下单调用 `track("sample-order-completed", 金额)`。普通页面重绘不会下单，也不应反复触发评估。业务预览在初次展示和相关数据变化时读取。
 
-## 8. Events and result semantics
+| 操作 | 如何判断 |
+| --- | --- |
+| `track` | 先检查操作是否成功，再区分 `ACCEPTED`、`DEDUPLICATED`、`SUPPRESSED`。重复的相同事件可能合并 |
+| `flush` | 成功时区分 `EMPTY`、`ALL_DELIVERED` 和 `PROCESSED_WITH_LOSS`。失败时查看 `DISABLED`、`DEFERRED`、超时或其他错误 |
 
-Use `sample-order-completed` for the simulated order event, with the displayed order amount
-as the numeric value. Repeated identical calls may deduplicate; explain the actual result.
-The Live setup guide must identify the corresponding event configuration needed in FeatBit.
+入队、发送、服务端持久化与实验归因需要分别核实。事件只保存在内存中，不能根据没有错误日志推断投递成功。
 
-- Track: distinguish `ACCEPTED`, `DEDUPLICATED`, and `SUPPRESSED`; also handle outer failures.
-- Flush: inspect the outer Outcome first, then `EMPTY`, `ALL_DELIVERED`, or
-  `PROCESSED_WITH_LOSS` on success. Display `DISABLED`, `DEFERRED`, timeout, and errors accurately.
-- **Accepted** means accepted locally, not delivered. Successful transport delivery is not
-  proof of database persistence or experiment-report processing.
-- Do not infer delivery from absent diagnostic logs. Events are memory-only.
-- Normal UI redraws must not trigger repeated evaluations or Track calls. Evaluate for
-  initial business display and relevant data changes; Track only explicit simulated orders.
+## 两种实现的共同验收范围
 
-## 9. Continuity and responsiveness
+- 按[验收清单](./setup-and-acceptance.md)在相同环境检查四种开关、缺失与回退、无效菜单和折扣、真实订阅、用户规则、离线与恢复、事件去重和连接错误。
+- 切换页面、旋转屏幕或关闭表单不应中断应用级会话。界面要保留选择、操作反馈和业务状态，过期结果不能覆盖当前数据。关闭未完成或存在未发事件时保留提示。两个安装包各自管理状态。
+- 实际检查深浅主题、系统字号、触控区域、系统返回、键盘遮挡和宽窄窗口。视觉采用原生 Android 与 Material 组件、暖色背景、深咖啡色主操作和少量琥珀色点缀。`ui-design.png` 与总览图一致，商品图来自 `shared/assets/cafe-reference.png`。
+- 当前范围包括三个主页面、连接配置、两个固定用户、四种开关、离线、事件与诊断。暂未纳入匿名身份重置界面、任意属性或请求头、自定义数据源、全部 SDK 设置、高级后台策略、持久化日志和分析看板。
+- 构建、示例演示、真机休眠、数据库与消息队列入库、托管持续集成和版本发布各有独立的验收范围，记录实际执行结果。
 
-Navigation and rotation preserve the active connection, selected user, current business state,
-and pending-operation feedback. Leaving a screen must not disconnect the app. Interface actions
-remain responsive while SDK work proceeds; dismissing a screen does not imply cancellation.
-Initial values and subsequent updates must appear coherently, without missing a change during
-screen entry or showing another user's data as current.
-
-Applying a new connection retires the old one. Late results cannot replace the new screen state;
-incomplete cleanup or undelivered events remain visible when reported. Each installed variant
-has independent connection settings, stored data, selections, and history. They share the same
-in-app branding and business experience; an implementation identifier and SDK version in Inspect
-help distinguish evidence from different builds. Engineering mechanisms live in the implementation guide.
-
-## 10. First version and deferred work
-
-First version: the three main screens, Connection, two fixed users, four demo flags,
-TestData editing, Live synchronization, offline control, Track, Flush, and readable diagnostics.
-
-Deferred: anonymous identity/reset UI, arbitrary user attributes, Custom sources, arbitrary
-headers, full SDK settings editor, advanced background-policy controls, persistent activity logs,
-and experiment analytics dashboards. Engineering compatibility checks are defined separately.
-
-## 11. Shared acceptance checklist
-
-Run the same behavioral scenarios for every implementation, using identical environment configuration.
-The numbered operation/visible-result/SDK-result matrix in
-[setup and acceptance](./setup-and-acceptance.md) is the shared parity checklist.
-
-- Local mode launches without credentials or network dependencies.
-- All four local flag types update the business UI; removal exposes the documented fallback.
-- Invalid menu/discount business data falls back without misreporting SDK errors.
-- Live control-plane updates change the visible business UI through subscriptions.
-- Alex/Sam targeting reflects service rules; Local mode does not fabricate targeting.
-- Offline, resume, missing flags, wrong types, configuration errors, and readiness timeout
-  have accurate and usable feedback.
-- Track and Flush show real outcomes, including deduplication and suppression.
-- Connection/user changes do not display stale results from previous work.
-- Navigation and rotation retain one coherent session without duplicated actions or stale UI updates.
-- Build, artifact, and resource-lifecycle checks are defined in the implementation guide.
-- Inspect visible results on an emulator/device, including dark theme, larger fonts, and
-  narrow/wide layout. Build success alone is not UI verification.
-- Report the actual validation scope; sample checks do not establish physical-device sleep,
-  database/MQ persistence, hosted CI, or formal release acceptance.
-
-## 12. Related contracts
-
-- [SDK handoff](../docs/handoff.md)
-- [Integration guide](../docs/integration.md)
-- [Implementation plan](../plan.md)
-- [SDK architecture](../architecture.md)
-- [Release conformance](../docs/conformance.md)
-
-Follow these SDK contracts if behavior evolves. Update this single shared design when the
-sample experience changes; implementation language must not change its product requirements.
+[交互说明](./interaction-design.md) · [视觉规范](./DESIGN.md) · [图示说明](./image-prompts.md) · [SDK 交接](../docs/handoff.md) · [集成指南](../docs/integration.md) · [实现计划](../plan.md)
